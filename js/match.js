@@ -427,6 +427,7 @@ class Match {
     const power = (m.power || 1) * (counterHit ? 1.5 : 1);
     FX.spark(at.x, at.y, a.fxColor, 8 + power * 5, 0.6 + power * 0.4, dirX);
     FX.spark(at.x, at.y, '#ffffff', 4 + power * 2, 0.5 + power * 0.3, dirX);
+    FX.star(at.x, at.y, a.fxColor, 24 + power * 14, 6 + Math.round(power));
     if (power >= 2) FX.ring(at.x, at.y, a.fxColor, 8, 40 + power * 22, 14, 5);
     if (power >= 3 || counterHit) { this.impact = 3; }
     if (m.launch) for (let i = 0; i < 5; i++) FX.speedLine(v.x + rand(-30, 30), v.y - rand(0, 120), Math.PI / 2, a.fxColor);

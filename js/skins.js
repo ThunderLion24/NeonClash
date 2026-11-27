@@ -65,7 +65,7 @@ const Skins = {
     g.save();
     g.translate(x, y);
     if (opt.rot) g.rotate(opt.rot);
-    g.scale(facing * s, s);
+    g.scale(facing * s * (opt.sx || 1), s * (opt.sy || 1));
     g.globalAlpha = opt.alpha === undefined ? 1 : opt.alpha;
     if (opt.glow !== false) { g.shadowColor = color || '#3ff0ff'; g.shadowBlur = 14 * (opt.glowAmt || 0.9); }
     g.drawImage(im, -im.width / 2, -im.height);

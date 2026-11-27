@@ -4,6 +4,20 @@
 // =====================================================================
 
 const MAX_FALL = 15, FAST_FALL = 22, HITSTUN_FALL = 20;
+// Which frame of an n-frame attack to show at moveT. The strike pose lines up with the
+// active (hitbox) frames: windup eases in so the pose snaps into the hit, the strike pose
+// holds while the hitbox is out, then recovery eases back out.
+function attackFrame(n, t, m) {
+  if (n <= 1) return 0;
+  const strike = Math.max(1, Math.ceil(n * 0.55) - 1);
+  if (t < m.st) return Math.min(strike - 1, Math.floor(Math.pow(t / m.st, 1.6) * strike));
+  if (t < m.st + m.ac) return strike;
+  const rest = n - 1 - strike;
+  if (rest <= 0) return strike;
+  const p = clamp((t - m.st - m.ac) / Math.max(1, m.rc), 0, 1);
+  return strike + 1 + Math.min(rest - 1, Math.floor((1 - (1 - p) * (1 - p)) * rest));
+}
+const HEAVY_CATS = new Set(['heavy', 'launcher', 'special', 'super']);
 const ACTIONABLE = new Set(['idle', 'walk', 'run', 'air', 'wallcling', 'land']);
 const IN_COMBO_STATES = new Set(['hitstun', 'knockdown', 'dizzy', 'grabbed']);
 
@@ -125,7 +139,8 @@ class Fighter {
     else this.updateControl();
 
     if (this.state !== 'supercine' && this.state !== 'grabbed') this.physics();
-    if (this.afterimage > 0 || this.state === 'airdash' || this.state === 'dash' || (this.state === 'attack' && this.move.cat === 'super')) {
+    const strikeTrail = this.state === 'attack' && this.move && (this.move.cat === 'heavy' || this.move.cat === 'launcher') && this.moveT >= this.move.st - 2 && this.moveT < this.move.st + this.move.ac + 2;
+    if (this.afterimage > 0 || strikeTrail || this.state === 'airdash' || this.state === 'dash' || (this.state === 'attack' && this.move.cat === 'super')) {
       if (this.stateT % 2 === 0) { const [a, fr] = this.anim(); this.trail.push({ x: this.x, y: this.y, a, fr, facing: this.facing, life: 14 }); }
     }
     for (const t of this.trail) t.life--;
@@ -377,6 +392,16 @@ class Fighter {
       const r = (m.box[2] * 0.6 + 30) * (m.cat === 'special' ? 1 : this.def.reach);
       const cy = this.y + m.box[1] + m.box[3] / 2;
       FX.slash(this.x + this.facing * 10, cy, r, this.facing > 0 ? -2.2 : -0.9, this.facing > 0 ? 0.9 : -4.1, this.fxColor, 12, 16);
+    } else if (t === m.st && m.box && !m.grab && !m.noHitbox && m.cat !== 'counter' && m.cat !== 'special' && m.cat !== 'super') {
+      // swoosh for melee attacks without a big slash: sweep up for launchers, down for low hits
+      const heavy = HEAVY_CATS.has(m.cat) || (m.power || 1) >= 2;
+      const top = m.box[1], bottom = m.box[1] + m.box[3];
+      let a0 = -0.7, a1 = 0.5;                       // straight strike, facing right
+      if (m.launch || top < -150) { a0 = 0.9; a1 = -1.6; }
+      else if (bottom > -40) { a0 = -0.3; a1 = 1.3; }
+      if (this.facing < 0) { a0 = Math.PI - a0; a1 = Math.PI - a1; }
+      const r = m.box[2] * 0.55 + 22, cx = this.x + this.facing * (m.box[0] + m.box[2] * 0.25), cy = this.y + top + m.box[3] / 2;
+      FX.slash(cx, cy, r, a0, a1, this.fxColor, heavy ? 10 : 7, heavy ? 13 : 7);
     }
     if (this.state !== 'attack' || this.move !== m) return;   // a hook changed state
     this.moveT++;
@@ -680,10 +705,7 @@ class Fighter {
       case 'airdash': return g('dash', 3 + (t / 2) % 6);
       case 'attack': {
         const m = this.move;
-        const total = m.st + m.ac + m.rc;
-        const n = m.fr[1] - m.fr[0] + 1;
-        const anim = m.anim;
-        return g(anim, m.fr[0] + Math.min(n - 1, Math.floor(this.moveT / total * n * 1.15)));
+        return g(m.anim, m.fr[0] + attackFrame(m.fr[1] - m.fr[0] + 1, this.moveT, m));
       }
       case 'charge': return g('heavy', 1);
       case 'guard': case 'guardstun': return g('hit', 0);
@@ -700,6 +722,29 @@ class Fighter {
       case 'ko': return this.grounded ? g('getup', 0) : g('knockback', 2);
     }
     return g('idle', 0);
+  }
+
+  // Visual-only squash, stretch and lean (never touches hitboxes). Returns [sx, sy, rot].
+  juice() {
+    const st = this.state, t = this.stateT, F = this.facing;
+    let sx = 1, sy = 1, rot = 0;
+    if (st === 'idle') sy = 1 + Math.sin(MATCH.frame * 0.07 + this.x * 0.01) * 0.012;           // breathing
+    else if (st === 'run') rot = F * 0.07;
+    else if (st === 'dash' || st === 'airdash') rot = F * 0.12;
+    else if (st === 'air') { const k = clamp(Math.abs(this.vy) / 18, 0, 1) * 0.1; sy = 1 + k; sx = 1 - k * 0.6; }
+    else if (st === 'land') { const k = 0.16 * (1 - clamp(t / 6, 0, 1)); sy = 1 - k; sx = 1 + k * 0.8; }
+    else if (st === 'hitstun' && t < 8) { const k = 1 - t / 8; rot = -F * 0.16 * k; sx = 1 - 0.06 * k; sy = 1 + 0.04 * k; }
+    else if (st === 'attack' && this.move) {
+      const m = this.move, mt = this.moveT, h = HEAVY_CATS.has(m.cat) || (m.power || 1) >= 2 ? 1.6 : 1;
+      if (mt < m.st) { const p = mt / m.st; sy = 1 - 0.05 * p * h; sx = 1 + 0.03 * p * h; rot = -F * 0.04 * p * h; }   // wind up: crouch back
+      else if (mt < m.st + 3) { const q = 1 - (mt - m.st) / 3; sx = 1 + 0.08 * q * h; sy = 1 - 0.04 * q; rot = F * 0.06 * q * h; }   // strike: lunge forward
+    }
+    // quick squeeze when turning around instead of an instant flip
+    if (this._lastFacing === undefined) this._lastFacing = F;
+    if (F !== this._lastFacing) { this._lastFacing = F; this._turnAt = MATCH.frame; }
+    const tt = MATCH.frame - (this._turnAt === undefined ? -99 : this._turnAt);
+    if (tt < 5) sx *= 0.35 + 0.65 * tt / 5;
+    return [sx, sy, rot];
   }
 
   draw(gx) {
@@ -720,7 +765,8 @@ class Fighter {
     if (this.state === 'hitstun' && !this.grounded && this.combo && this.combo.launchSpin) rot = Math.sin(this.stateT * 0.3) * 0.25;
     // aura when super is ready
     if (this.meter >= 100 && !this.dead && MATCH.frame % 3 === 0) FX.parts.push({ x: this.x + rand(-25, 25), y: this.y - rand(10, 130), vx: 0, vy: -rand(1, 3), life: 18, max: 18, color: this.fxColor, size: rand(2, 4), streak: false, grav: 0 });
-    const so = { alpha, scale: this.scale, flash: this.flash > 0 ? 0.7 : 0, rot };
+    const [sx, sy, lean] = this.juice();
+    const so = { alpha, scale: this.scale, flash: this.flash > 0 ? 0.7 : 0, rot: rot + lean, sx, sy };
     if (!(this.skin && Skins.draw(gx, this.skin, this.x + ox, this.y, this.facing, this.color, so))) Sprites.draw(gx, anim, fr, this.x + ox, this.y, this.facing, this.color, so);
 
     // state overlays

@@ -380,7 +380,7 @@ const Sprites = {
     g.save();
     g.translate(x, y);
     if (opt.rot) g.rotate(opt.rot);
-    g.scale(facing * s, s);
+    g.scale(facing * s * (opt.sx || 1), s * (opt.sy || 1));   // sx/sy: squash & stretch
     const alpha = opt.alpha === undefined ? 1 : opt.alpha;
     if (opt.silhouette) {
       g.globalAlpha = alpha; g.drawImage(opt.silhouette === 'white' ? this.white() : this.dark(), fx, fy, sw, sh, -ax, -ay, fw, fh);
@@ -401,8 +401,8 @@ const Sprites = {
 
 // ------------------------------------------------------------- effects
 const FX = {
-  parts: [], rings: [], texts: [], slashes: [], lines: [],
-  clear() { this.parts.length = this.rings.length = this.texts.length = this.slashes.length = this.lines.length = 0; },
+  parts: [], rings: [], texts: [], slashes: [], lines: [], stars: [],
+  clear() { this.parts.length = this.rings.length = this.texts.length = this.slashes.length = this.lines.length = this.stars.length = 0; },
   spark(x, y, color, n = 10, power = 1, dir = 0) {
     for (let i = 0; i < n; i++) {
       const a = dir ? Math.atan2(0, dir) + rand(-1.1, 1.1) : rand(0, Math.PI * 2);
@@ -415,6 +415,8 @@ const FX = {
     for (let i = 0; i < n; i++) this.parts.push({ x: x + rand(-20, 20), y, vx: rand(-2.5, 2.5), vy: rand(-2.5, -0.5), life: rand(14, 24), max: 24, color, size: rand(3, 7), streak: false, grav: -0.02 });
   },
   ring(x, y, color, r0 = 10, r1 = 90, life = 18, width = 6) { this.rings.push({ x, y, color, r0, r1, life, max: life, width }); },
+  // four-point flash at a hit's contact point
+  star(x, y, color, size = 30, life = 7) { this.stars.push({ x, y, color, size, life, max: life, ang: rand(0, Math.PI / 2) }); },
   slash(x, y, r, a0, a1, color, life = 10, width = 14) { this.slashes.push({ x, y, r, a0, a1, color, life, max: life, width }); },
   text(x, y, str, color = '#fff', size = 34, life = 50) { this.texts.push({ x, y, str, color, size, life, max: life }); },
   speedLine(x, y, ang, color) { this.lines.push({ x, y, ang, len: rand(60, 160), life: 10, max: 10, color }); },
@@ -423,6 +425,7 @@ const FX = {
     this.parts = this.parts.filter(p => p.life > 0);
     for (const r of this.rings) r.life--; this.rings = this.rings.filter(r => r.life > 0);
     for (const s of this.slashes) s.life--; this.slashes = this.slashes.filter(s => s.life > 0);
+    for (const s of this.stars) s.life--; this.stars = this.stars.filter(s => s.life > 0);
     for (const t of this.texts) { t.life--; t.y -= 0.8; } this.texts = this.texts.filter(t => t.life > 0);
     for (const l of this.lines) l.life--; this.lines = this.lines.filter(l => l.life > 0);
   },
@@ -439,6 +442,21 @@ const FX = {
       for (let k = 0; k < 2; k++) {
         g.lineWidth = s.width * (1 - t) * (k ? 0.35 : 1); if (k) g.strokeStyle = '#fff';
         g.beginPath(); g.arc(s.x, s.y, s.r * (0.9 + t * 0.2), s.a0, lerp(s.a0, s.a1, Math.min(1, t * 3 + 0.4)), s.a1 < s.a0); g.stroke();
+      }
+    }
+    for (const s of this.stars) {
+      const t = 1 - s.life / s.max, len = s.size * (0.6 + t * 0.6), w = s.size * 0.16 * (1 - t);
+      for (const [col, k] of [[s.color, 1], ['#ffffff', 0.55]]) {
+        g.globalAlpha = (1 - t) * (k === 1 ? 0.9 : 1); g.fillStyle = col;
+        g.beginPath();
+        for (let i = 0; i < 4; i++) {
+          const a = s.ang + i * Math.PI / 2, L = len * k * (i % 2 ? 0.6 : 1);
+          g.moveTo(s.x, s.y);
+          g.lineTo(s.x + Math.cos(a - 0.5) * w * k, s.y + Math.sin(a - 0.5) * w * k);
+          g.lineTo(s.x + Math.cos(a) * L, s.y + Math.sin(a) * L);
+          g.lineTo(s.x + Math.cos(a + 0.5) * w * k, s.y + Math.sin(a + 0.5) * w * k);
+        }
+        g.fill();
       }
     }
     for (const r of this.rings) {
