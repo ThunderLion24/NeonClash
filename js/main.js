@@ -35,7 +35,7 @@ function frame(now) {
 
 ctx.fillStyle = '#0b0322'; ctx.fillRect(0, 0, W, H);
 neonText(ctx, 'NEON CLASH', W / 2, H / 2, 80, '#3ff0ff', 'center');
-loadImages(() => {
+loadImages(() => Skins.load(() => {
   try { App.init(); booted = true; document.body.dataset.ready = '1'; requestAnimationFrame(frame); }
   catch (e) { showCrash(e); }
-});
+}));

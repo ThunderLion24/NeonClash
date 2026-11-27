@@ -17,6 +17,7 @@ function polyPath(g, poly) { g.beginPath(); poly.forEach(([x, y], i) => i ? g.li
 // Up + Down arrows together opens it. Type digits, Enter to submit, Esc to close.
 const PHONE_CODES = {
   '124816': () => { CHEATS.power = !CHEATS.power; return CHEATS.power ? ['POWER MODE ON', '#ffe14a', '100x damage · fast attacks'] : ['POWER MODE OFF', '#ff4f6d', 'Back to normal']; },
+  '705394': () => { CHEATS.skin = CHEATS.skin ? null : 'gunslinger'; return CHEATS.skin ? ['GUNSLINGER SKIN ON', '#ffe14a', 'Your fighter has a new look'] : ['GUNSLINGER SKIN OFF', '#ff4f6d', 'Back to normal']; },
 };
 const Phone = {
   open: false, code: '', msg: '', msgCol: '#fff', msgT: 0, keys: [],

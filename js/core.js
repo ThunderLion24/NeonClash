@@ -272,7 +272,7 @@ Save.load();
 // Earned by finishing off the 10,000-hit training dummy
 const DUMMY_HITS = 10000;
 // Codes entered on the phone (Up + Down arrows). Session only.
-const CHEATS = { power: false };
+const CHEATS = { power: false, skin: null };
 function playerName() { return (Save.data.dedicated ? '[DEDICATED] ' : '') + Save.data.name; }
 
 // ------------------------------------------------------------- sprites

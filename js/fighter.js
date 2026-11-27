@@ -52,6 +52,7 @@ class Fighter {
   // ------------------------------------------------------------ helpers
   get alive() { return !this.dead; }
   get h() { return 128 * this.scale; }
+  get skin() { return this.isPlayer && CHEATS.skin; }   // code-phone skin override (player 1 only)
   hurtbox() {
     if (this.state === 'knockdown' || (this.state === 'ko' && this.grounded)) return { x: this.x - 55, y: this.y - 42, w: 110, h: 42 };
     if (this.state === 'hitstun' && !this.grounded) return { x: this.x - 34, y: this.y - 115, w: 68, h: 110 };
@@ -702,7 +703,8 @@ class Fighter {
     const [anim, fr] = this.anim();
     // afterimages
     for (const tr of this.trail) {
-      Sprites.draw(gx, tr.a, tr.fr, tr.x, tr.y, tr.facing, this.color, { alpha: tr.life / 14 * 0.45, scale: this.scale, glowAmt: 0.6 });
+      const o = { alpha: tr.life / 14 * 0.45, scale: this.scale, glowAmt: 0.6 };
+      if (!(this.skin && Skins.draw(gx, this.skin, tr.x, tr.y, tr.facing, this.color, o))) Sprites.draw(gx, tr.a, tr.fr, tr.x, tr.y, tr.facing, this.color, o);
     }
     let alpha = 1;
     if (this.state === 'dodge' && this.invuln > 0) alpha = 0.45;
@@ -715,7 +717,8 @@ class Fighter {
     if (this.state === 'hitstun' && !this.grounded && this.combo && this.combo.launchSpin) rot = Math.sin(this.stateT * 0.3) * 0.25;
     // aura when super is ready
     if (this.meter >= 100 && !this.dead && MATCH.frame % 3 === 0) FX.parts.push({ x: this.x + rand(-25, 25), y: this.y - rand(10, 130), vx: 0, vy: -rand(1, 3), life: 18, max: 18, color: this.fxColor, size: rand(2, 4), streak: false, grav: 0 });
-    Sprites.draw(gx, anim, fr, this.x + ox, this.y, this.facing, this.color, { alpha, scale: this.scale, flash: this.flash > 0 ? 0.7 : 0, rot });
+    const so = { alpha, scale: this.scale, flash: this.flash > 0 ? 0.7 : 0, rot };
+    if (!(this.skin && Skins.draw(gx, this.skin, this.x + ox, this.y, this.facing, this.color, so))) Sprites.draw(gx, anim, fr, this.x + ox, this.y, this.facing, this.color, so);
 
     // state overlays
     gx.save();
