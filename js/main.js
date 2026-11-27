@@ -5,6 +5,7 @@
 
 const STEP = 1000 / 60;
 let lastTime = performance.now(), acc = 0, booted = false, crashed = null;
+let drawMs = 0, drawN = 0;   // average draw time, used to fall back to 1x resolution
 
 function showCrash(err) {
   crashed = err;
@@ -28,7 +29,10 @@ function frame(now) {
       keysPressed.clear(); mouse.clicked = false; mouse.moved = false;
       acc -= STEP; steps++;
     }
+    const t0 = performance.now();
     App.draw();
+    drawMs = drawMs * 0.95 + (performance.now() - t0) * 0.05;
+    if (++drawN > 120 && drawMs > 12 && RES_CAP > 1) { RES_CAP = 1; fitCanvas(); }
   } catch (e) { showCrash(e); return; }
   requestAnimationFrame(frame);
 }

@@ -8,12 +8,30 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 canvas.width = W; canvas.height = H;
 
+// The game draws in a fixed W x H space. The canvas backing store is sized to the real
+// screen pixels it covers (capped at 2x for speed) so nothing is stretched by the browser.
+// Every fixed transform and glow blur on the main context is scaled by RES to match.
+let RES = 1, RES_CAP = 2;   // RES_CAP drops to 1 if frames get slow (see main.js)
+{
+  const proto = CanvasRenderingContext2D.prototype;
+  const setT = proto.setTransform, blur = Object.getOwnPropertyDescriptor(proto, 'shadowBlur');
+  ctx.setTransform = function (a, b, c, d, e, f) {
+    if (typeof a === 'object') return setT.call(this, a);
+    return setT.call(this, a * RES, b * RES, c * RES, d * RES, e * RES, f * RES);
+  };
+  ctx.resetTransform = function () { setT.call(this, RES, 0, 0, RES, 0, 0); };
+  Object.defineProperty(ctx, 'shadowBlur', { get() { return blur.get.call(this) / RES; }, set(v) { blur.set.call(this, v * RES); } });
+}
 function fitCanvas() {
   const s = Math.min(innerWidth / W, innerHeight / H);
-  canvas.style.width = Math.floor(W * s) + 'px';
-  canvas.style.height = Math.floor(H * s) + 'px';
+  const cw = Math.floor(W * s), ch = Math.floor(H * s);
+  canvas.style.width = cw + 'px';
+  canvas.style.height = ch + 'px';
+  RES = clamp(s * (window.devicePixelRatio || 1), 0.5, RES_CAP);
+  canvas.width = Math.round(W * RES); canvas.height = Math.round(H * RES);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
-addEventListener('resize', fitCanvas); fitCanvas();
 
 // ---------------------------------------------------------------- math
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -24,6 +42,7 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const sgn = v => v < 0 ? -1 : 1;
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+addEventListener('resize', fitCanvas); fitCanvas();
 
 // --------------------------------------------------------------- input
 const BUTTONS = ['left', 'right', 'up', 'down', 'jump', 'light', 'heavy', 'special', 'grab', 'guard', 'dash', 'counter', 'lock', 'super'];
@@ -287,11 +306,28 @@ function loadImages(done) {
   let left = keys.length;
   for (const k of keys) {
     const img = new Image();
-    img.onload = () => { if (--left === 0) done(); };
+    img.onload = () => { if (k === 'sprites') IMG[k] = sharpenSheet(img); if (--left === 0) done(); };
     img.onerror = () => { console.error('asset failed', k); if (--left === 0) done(); };
     img.src = window.ASSETS[k];
     IMG[k] = img;
   }
+}
+
+// The sheet's frames are tiny with soft, pre-blurred edges. Upscale it SHEET_UP x and
+// re-harden the alpha so fighters get a clean outline; the glow pass adds the neon back.
+const SHEET_UP = 2;
+function sharpenSheet(img) {
+  const c = document.createElement('canvas'); c.width = img.width * SHEET_UP; c.height = img.height * SHEET_UP;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+  for (let i = 3; i < px.length; i += 4) {
+    // keep bright, solid pixels (the limbs); drop the dim baked-in halo
+    const v = px[i] / 255 * Math.max(px[i - 3], px[i - 2], px[i - 1]) / 255;
+    const t = clamp((v - 0.45) / 0.3, 0, 1);                   // smoothstep 0.45 -> 0.75
+    px[i] = Math.round(t * t * (3 - 2 * t) * 255);
+  }
+  g.putImageData(d, 0, 0);
+  return c;
 }
 
 const Sprites = {
@@ -317,8 +353,8 @@ const Sprites = {
     if (this.cache[key]) return this.cache[key];
     const src = this.tinted(color), c = this.newCanvas(src.width, src.height), g = c.getContext('2d');
     // blur via the shadow trick (works in every browser, unlike ctx.filter)
-    g.shadowColor = color || '#3ff0ff'; g.shadowBlur = 9; g.shadowOffsetX = 4000;
-    g.drawImage(src, -4000, 0); g.drawImage(src, -4000, 0);
+    g.shadowColor = color || '#3ff0ff'; g.shadowBlur = 9 * SHEET_UP; g.shadowOffsetX = 8000;
+    g.drawImage(src, -8000, 0); g.drawImage(src, -8000, 0);
     return (this.cache[key] = c);
   },
   white() {
@@ -338,7 +374,8 @@ const Sprites = {
   draw(g, anim, idx, x, y, facing, color, opt = {}) {
     const list = this.frames[anim] || this.frames.idle;
     const f = list[clamp(Math.floor(idx), 0, list.length - 1)];
-    const [fx, fy, fw, fh, ax, ay] = f;
+    const [fw, fh, ax, ay] = [f[2], f[3], f[4], f[5]], U = SHEET_UP;
+    const fx = f[0] * U, fy = f[1] * U, sw = fw * U, sh = fh * U;   // source rect in the upscaled sheet
     const s = (opt.scale || 1) * this.SCALE;
     g.save();
     g.translate(x, y);
@@ -346,18 +383,18 @@ const Sprites = {
     g.scale(facing * s, s);
     const alpha = opt.alpha === undefined ? 1 : opt.alpha;
     if (opt.silhouette) {
-      g.globalAlpha = alpha; g.drawImage(opt.silhouette === 'white' ? this.white() : this.dark(), fx, fy, fw, fh, -ax, -ay, fw, fh);
+      g.globalAlpha = alpha; g.drawImage(opt.silhouette === 'white' ? this.white() : this.dark(), fx, fy, sw, sh, -ax, -ay, fw, fh);
       g.restore(); return;
     }
     if (opt.glow !== false) {
       g.globalCompositeOperation = 'lighter'; g.globalAlpha = alpha * (opt.glowAmt || 0.9);
       const p = 10;
-      g.drawImage(this.glow(color), fx - p, fy - p, fw + p * 2, fh + p * 2, -ax - p, -ay - p, fw + p * 2, fh + p * 2);
+      g.drawImage(this.glow(color), fx - p * U, fy - p * U, sw + p * 2 * U, sh + p * 2 * U, -ax - p, -ay - p, fw + p * 2, fh + p * 2);
       g.globalCompositeOperation = 'source-over';
     }
     g.globalAlpha = alpha;
-    g.drawImage(this.tinted(color), fx, fy, fw, fh, -ax, -ay, fw, fh);
-    if (opt.flash) { g.globalAlpha = opt.flash; g.drawImage(this.white(), fx, fy, fw, fh, -ax, -ay, fw, fh); }
+    g.drawImage(this.tinted(color), fx, fy, sw, sh, -ax, -ay, fw, fh);
+    if (opt.flash) { g.globalAlpha = opt.flash; g.drawImage(this.white(), fx, fy, sw, sh, -ax, -ay, fw, fh); }
     g.restore();
   },
 };

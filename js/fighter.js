@@ -171,6 +171,9 @@ class Fighter {
     if (this.grounded) {
       if (dirX !== 0) {
         if (this.state !== 'run' && this.state !== 'walk') this.setState('walk');
+        // keep moving forward for ~0.3s and the walk breaks into a run
+        const lt = this.lockTarget();
+        if (this.state === 'walk' && this.stateT >= 18 && (!lt || dirX === sgn(lt.x - this.x))) this.setState('run');
         const sp = (this.state === 'run' ? this.def.run : this.def.walk) * this.speedMul();
         this.vx = lerp(this.vx, dirX * sp, 0.35);
         if (!this.lockTarget() || this.state === 'run') this.facing = dirX;
