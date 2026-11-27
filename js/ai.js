@@ -62,8 +62,9 @@ class AI {
     if ((threat || proj) && this.defCool <= 0 && !(this.plan && f.state === 'attack')) {
       this.defCool = [40, 30, 22, 16, 12][L - 1];
       const r = Math.random();
-      const pParry = [0.02, 0.06, 0.12, 0.2, 0.28][L - 1], pDodge = [0.05, 0.1, 0.15, 0.2, 0.22][L - 1];
-      const pCounter = [0, 0.03, 0.06, 0.08, 0.1][L - 1], pBlock = [0.15, 0.3, 0.35, 0.35, 0.3][L - 1];
+      // Total chance to defend climbs evenly: 25% / 40% / 55% / 70% / 85%
+      const pParry = [0.02, 0.06, 0.12, 0.2, 0.28][L - 1], pDodge = [0.05, 0.09, 0.13, 0.17, 0.21][L - 1];
+      const pCounter = [0.01, 0.03, 0.05, 0.07, 0.09][L - 1], pBlock = [0.17, 0.22, 0.25, 0.26, 0.27][L - 1];
       if (r < pParry && threat) this.parryAt = t;
       else if (r < pParry + pDodge) { this.hold('guard'); if (f.grounded) this.dir(-toward); else this.hold('up'); this.f.ctrl.buf.guard = -999; this.press('guard'); return; }
       else if (r < pParry + pDodge + pCounter && f.grounded && threat) { this.press('counter'); return; }
@@ -99,7 +100,7 @@ class AI {
       if (!t.grounded && dy < -120 && f.grounded && adx < 260 && Math.random() < 0.05 * L) { this.press('jump'); return; }
       if (!f.grounded && Math.abs(dy) < 160 && adx < 240 && Math.random() < 0.1 * L) { this.startPlan(pick(AI_AIR_PLANS)); return; }
       this.dir(toward);
-      if ((f.state === 'run' || f.state === 'dash') && adx < 230 && Math.random() < 0.25) { this.press(Math.random() < 0.6 ? 'light' : 'heavy'); return; }
+      if ((f.state === 'run' || f.state === 'dash') && adx < 230 && Math.random() < 0.03 + 0.05 * L) { this.press(Math.random() < 0.6 ? 'light' : 'heavy'); return; }
       const r = Math.random();
       if (r < 0.012 * L && f.grounded) this.press('dash');
       else if (r < 0.018 * L && f.grounded) this.press('jump');
@@ -109,10 +110,10 @@ class AI {
     // ---- close range
     f.faceToward(t);
     if (this.react > 0) { this.react--; return; }
-    this.react = [26, 18, 12, 8, 4][L - 1] + randi(0, 6);
-    const r = Math.random();
-    if (r < 0.1 && f.grounded) { this.press('grab'); return; }
-    if (r < 0.17 && f.grounded) { this.blockT = 14; return; }
+    this.react = [26, 20, 15, 11, 8][L - 1] + randi(0, 6);
+    const r = Math.random(), pGrab = [0.05, 0.07, 0.09, 0.11, 0.13][L - 1], pWait = [0.04, 0.06, 0.08, 0.10, 0.12][L - 1];
+    if (r < pGrab && f.grounded) { this.press('grab'); return; }
+    if (r < pGrab + pWait && f.grounded) { this.blockT = 14; return; }
     this.startPlan(f.grounded ? pick(AI_GROUND_PLANS[L - 1]) : pick(AI_AIR_PLANS));
   }
 
