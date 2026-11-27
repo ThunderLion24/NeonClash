@@ -138,7 +138,8 @@ class Match {
   setup() {
     const c = this.cfg;
     const p1ctrl = new KeyboardPadController(this.mode === 'local' && padCount() >= 2 ? 0 : (this.mode === 'local' ? -1 : 0), true);
-    const p1 = new Fighter(ROSTER_BY_ID[c.p1], { team: 0, ctrl: c.demo ? new VirtualController() : p1ctrl, x: -300, facing: 1, color: c.p1Color, isPlayer: !c.demo, label: c.demo ? 'CPU' : playerName() });
+    const p1 = new Fighter(ROSTER_BY_ID[c.p1], { team: 0, ctrl: c.demo ? new VirtualController() : p1ctrl, x: -300, facing: 1, color: c.p1Color, isPlayer: !c.demo, label: c.demo ? 'CPU' : Save.data.name });
+    p1.dedicated = !c.demo && !!Save.data.dedicated;
     if (c.demo) p1.ai = new AI(p1, 4);
     this.fighters.push(p1);
     this.p1 = p1;
@@ -592,7 +593,7 @@ class Match {
 
   dummyDefeated(v, a) {
     const first = !Save.data.dedicated;
-    if (first) { Save.data.dedicated = true; Save.save(); if (this.p1) this.p1.label = playerName(); }
+    if (first) { Save.data.dedicated = true; Save.save(); if (this.p1) this.p1.dedicated = true; }
     FX.ring(v.x, v.y - 70, a.fxColor, 10, 300, 40, 12); FX.spark(v.x, v.y - 70, a.fxColor, 40, 2.5);
     this.cam.shake(14, 20); this.slowmo = 70; Sound.ko(); this.flash('#ffffff', 0.4);
     FX.text(v.x, v.y - 220, 'K.O.!', '#ffffff', 64, 80);
@@ -911,7 +912,7 @@ const HUD = {
     g.fillStyle = 'rgba(10,2,30,0.9)'; g.fillRect(bx, y + 70, bw * 0.6, 6);
     g.fillStyle = f.stun > 70 ? '#ff4f4f' : '#ffe14a';
     const sw = bw * 0.6 * clamp(f.stun / 100, 0, 1); g.fillRect(dir > 0 ? bx : bx + bw * 0.6 - sw + bw * 0.4 * 0, y + 70, sw, 6);
-    neonText(g, f.label + (f.label !== f.def.name && !f.grunt ? ` · ${f.def.name}` : ''), dir > 0 ? bx : bx + bw, y + 14, 22, '#ffffff', dir > 0 ? 'left' : 'right', { blur: 6 });
+    nameText(g, f.label + (f.label !== f.def.name && !f.grunt ? ` · ${f.def.name}` : ''), !!f.dedicated, dir > 0 ? bx : bx + bw, y + 14, 22, '#ffffff', dir > 0 ? 'left' : 'right', { neon: true, blur: 6 });
   },
   meterBar(g, f, x, y, dir) {
     const w = 360, h = 18;

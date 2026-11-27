@@ -301,7 +301,7 @@ class MainMenu {
     g.beginPath(); g.ellipse(1097, 70, 16, 10, 0, Math.PI, 0); g.fill();
     g.restore();
     { const nm = playerName(); let sz = 22; g.save(); while (sz > 12) { g.font = font(sz, 700, true); if (g.measureText(nm).width <= 205) break; sz--; } g.restore();
-      plainText(g, nm, 1152, 44, sz, d.dedicated ? '#ffe14a' : '#ffffff', 'left', 700); }
+      nameText(g, d.name, d.dedicated, 1152, 44, sz, '#ffffff', 'left', { weight: 700 }); }
     plainText(g, `Lv. ${d.level}`, 1152, 66, 16, '#cfc3ff', 'left', 600);
     const need = xpForLevel(d.level), fr = clamp(d.xp / need, 0, 1);
     g.save(); g.strokeStyle = '#b06cff'; g.lineWidth = 1.5; g.strokeRect(1206, 61, 136, 8);
@@ -357,7 +357,8 @@ class MainMenu {
 
 function renamePlayer() {
   const n = prompt('Player name', Save.data.name);
-  if (n && n.trim()) { Save.data.name = n.trim().slice(0, 14); Save.save(); }
+  const c = n ? cleanName(n).slice(0, 14) : '';
+  if (c) { Save.data.name = c; Save.save(); }
   keysDown.clear();
 }
 

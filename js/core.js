@@ -273,7 +273,12 @@ Save.load();
 const DUMMY_HITS = 10000;
 // Codes entered on the phone (Up + Down arrows). Session only.
 const CHEATS = { power: false, skin: null };
-function playerName() { return (Save.data.dedicated ? '[DEDICATED] ' : '') + Save.data.name; }
+// The [DEDICATED] tag is never part of the name string: it is drawn separately in
+// its own colour, and names are always drawn in a normal colour, so it can't be faked.
+const DEDICATED_TAG = '[DEDICATED]', DEDICATED_COLOR = '#ffb800';
+function playerName() { return (Save.data.dedicated ? DEDICATED_TAG + ' ' : '') + Save.data.name; }
+function cleanName(n) { return n.replace(/\[\s*dedicated\s*\]/gi, '').replace(/\s+/g, ' ').trim(); }
+{ const c = cleanName(String(Save.data.name || '')); if (c !== Save.data.name) { Save.data.name = c || 'Player1'; Save.save(); } }
 
 // ------------------------------------------------------------- sprites
 const IMG = {};
@@ -434,6 +439,20 @@ function neonText(g, str, x, y, size, color = '#fff', align = 'left', opts = {})
 }
 function plainText(g, str, x, y, size, color = '#dcd4ff', align = 'left', weight = 500, italic = true) {
   g.save(); g.font = font(size, weight, italic); g.textAlign = align; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(str, x, y); g.restore();
+}
+// Draws a name, prefixed with the [DEDICATED] tag in DEDICATED_COLOR when earned.
+// neon = use neonText styling (HUD); otherwise plainText with the given weight.
+function nameText(g, name, dedicated, x, y, size, color, align = 'left', opts = {}) {
+  const weight = opts.weight || (opts.neon ? 800 : 500);
+  const draw = (s, xx, col) => opts.neon ? neonText(g, s, xx, y, size, col, 'left', Object.assign({}, opts, { glowColor: col === DEDICATED_COLOR ? col : opts.glowColor })) : plainText(g, s, xx, y, size, col, 'left', weight);
+  if (!dedicated) return opts.neon ? neonText(g, name, x, y, size, color, align, opts) : plainText(g, name, x, y, size, color, align, weight);
+  const tag = DEDICATED_TAG + ' ';
+  g.save(); g.font = font(size, weight, true);
+  const tw = g.measureText(tag).width, total = tw + g.measureText(name).width;
+  g.restore();
+  const x0 = align === 'right' ? x - total : align === 'center' ? x - total / 2 : x;
+  draw(tag, x0, DEDICATED_COLOR);
+  draw(name, x0 + tw, color);
 }
 function wrapText(g, str, x, y, maxW, lineH, size, color, weight = 500) {
   g.save(); g.font = font(size, weight, true);
